@@ -626,13 +626,14 @@
         showSuccess(`✅ Đã quét <b>${escapeHtml(itemId)}</b>. Kiểm tra rồi bấm "ĐƯA LẠI VÀO KHO".`, 3000);
         await stopScanner();
       } else {
+        showLoading("⏳ Đang kiểm tra hàng...");
         await addItemById(itemId);
       }
     } catch (err) {
       console.error(err);
       showError(`Lỗi khi xử lý QR: ${escapeHtml(err?.message || err)}`);
     } finally {
-      setTimeout(() => { lookupBusy = false; }, 400);
+      lookupBusy = false;
     }
   }
 
@@ -688,11 +689,15 @@
       }
       const sku = normalizeSku(data.sku ?? data.SKU);
       const product = products.get(sku);
-      if (!product) {
+      if (!sku || !product) {
         showError(`❌ Không tìm thấy product cho SKU ${escapeHtml(sku)}.`, 3500);
         return;
       }
-      if (cart.some(x => x.itemId === itemId)) return;
+      if (cart.some(x => x.itemId === itemId)) {
+        showError(`⚠️ ${escapeHtml(itemId)} đã có trong đơn hàng.`, 2500);
+        errorFeedback();
+        return;
+      }
       cart.push({ itemId, sku, productName: product.productName, price: product.price, status });
       renderCart();
       showSuccess(`✅ Đã add <b>${escapeHtml(itemId)}</b> vào đơn hàng`, 2000);
