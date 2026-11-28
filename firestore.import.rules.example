@@ -17,7 +17,11 @@ match /counters/{prefix} {
   allow get, create, update: if isInventoryAdmin();
 }
 match /import_batches/{batchId} {
-  allow get, list: if isInventoryAdmin() && resource.data.createdBy == request.auth.uid;
+  // reserve() must be able to read a missing batch before creating it.
+  allow get: if isInventoryAdmin() &&
+    (!exists(/databases/$(database)/documents/import_batches/$(batchId)) ||
+     resource.data.createdBy == request.auth.uid);
+  allow list: if isInventoryAdmin() && resource.data.createdBy == request.auth.uid;
   allow create: if isInventoryAdmin() && request.resource.data.createdBy == request.auth.uid;
   allow update: if isInventoryAdmin() && resource.data.createdBy == request.auth.uid &&
     request.resource.data.createdBy == resource.data.createdBy;

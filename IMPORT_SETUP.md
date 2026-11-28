@@ -34,6 +34,11 @@ serviceAccountKey.json lên hosting hoặc vào JavaScript.
    restock hiện tại. Không thay toàn bộ rules bằng đoạn ví dụ này. Các rule
    hiện có cho phép seller sửa products/counters/import_batches cũng cần được
    thu hẹp, vì các allow rule được kết hợp theo OR.
+   `firestore.rules` là bản hoàn chỉnh cho cấu hình seller UID hiện tại đã gửi
+   trong cuộc trò chuyện. Nếu rules trên Console vẫn đúng cấu hình đó, có thể
+   dán toàn bộ file này rồi Publish. Rule `get` của `import_batches` phải cho
+   phép admin đọc document chưa tồn tại để transaction tạo đợt mới hoạt động;
+   không dùng `resource.data.createdBy` làm điều kiện duy nhất cho thao tác get.
 4. Tải lại trang web để tự động lấy token và quyền mới.
 
 Quyền dùng custom claim `inventoryAdmin: true` (cũng hỗ trợ `admin: true`).
@@ -73,3 +78,9 @@ node --test test_qr_lookup.cjs test_stock_import.mjs test_qr_pdf.mjs
 ```
 
 Các test mô phỏng Firestore; không ghi dữ liệu production.
+
+`test_import_rules.mjs` kiểm tra thêm với Firestore Emulator thật tại
+`127.0.0.1:8787`, project `demo-item-pos` (không dùng project production).
+Cần cài `@firebase/rules-unit-testing@4.0.1` và `firebase@11.10.0` cho Node.
+Test tái hiện rule cũ từ chối đọc batch chưa có, rồi kiểm tra rule mới cho
+phép nhập/tiếp tục, tải lịch sử đúng chủ và từ chối tài khoản không có quyền.

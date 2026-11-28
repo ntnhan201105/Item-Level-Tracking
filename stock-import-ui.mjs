@@ -83,7 +83,7 @@ export function initializeStockImport({ auth, api, getProducts, escapeHtml, show
     catch (error) {
       console.error('Stock import', error);
       const message = error.code === 'permission-denied'
-        ? 'Firestore chưa cho phép nhập hàng. Cần cấu hình quyền admin và Security Rules (xem IMPORT_SETUP.md).'
+        ? 'Firestore từ chối thao tác nhập hàng. Tải lại trang để cập nhật quyền; nếu vẫn lỗi, Publish bản firestore.rules mới (cho phép đọc đợt nhập chưa tồn tại).'
         : error.message || String(error);
       $('importProgress').textContent = `❌ ${message}${pending ? ' Đợt nhập được giữ lại; có thể bấm tiếp tục.' : ''}`;
       showError(escapeHtml(message), 7000);

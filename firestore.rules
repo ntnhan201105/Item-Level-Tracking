@@ -1,0 +1,55 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSeller() {
+      return request.auth != null
+        && request.auth.uid == "OXMh8A90nuMFlYH6FXtET1KJGqS2";
+    }
+
+    function isInventoryAdmin() {
+      return request.auth != null
+        && (request.auth.token.get('inventoryAdmin', false) == true
+          || request.auth.token.get('admin', false) == true);
+    }
+
+    match /products/{productId} {
+      allow read: if isSeller() || isInventoryAdmin();
+      allow create, update, delete: if isInventoryAdmin();
+    }
+
+    match /items/{itemId} {
+      allow read: if isSeller() || isInventoryAdmin();
+      allow create: if isInventoryAdmin()
+        && request.resource.data.itemId == itemId
+        && request.resource.data.status == 'IN_STOCK'
+        && request.resource.data.orderId == null;
+      allow update, delete: if isSeller() || isInventoryAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow read, write: if isSeller() || isInventoryAdmin();
+      match /items/{itemId} {
+        allow read, write: if isSeller() || isInventoryAdmin();
+      }
+    }
+
+    match /counters/{prefix} {
+      allow get, create, update: if isInventoryAdmin();
+    }
+
+    match /import_batches/{batchId} {
+      // A new import first reads this path, which does not exist yet.
+      allow get: if isInventoryAdmin()
+        && (!exists(/databases/$(database)/documents/import_batches/$(batchId))
+          || resource.data.createdBy == request.auth.uid);
+      allow list: if isInventoryAdmin()
+        && resource.data.createdBy == request.auth.uid;
+      allow create: if isInventoryAdmin()
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if isInventoryAdmin()
+        && resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdBy == resource.data.createdBy;
+    }
+  }
+}
