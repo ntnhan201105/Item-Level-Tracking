@@ -12,8 +12,8 @@ export function initializeStockImport({ auth, api, getProducts, escapeHtml, show
   function setControls() {
     $('importControls').disabled = busy || !admin;
     $('importHistoryControls').disabled = busy || !admin;
-    $('refreshImportAccess').disabled = busy;
     $('commitImportBtn').disabled = !preview || !!pending;
+    $('commitImportBtn').classList.toggle('hidden', !preview || !!pending || !admin);
     $('previewImportBtn').disabled = !!pending;
     $('addImportRowBtn').disabled = !!pending;
     $('importRows').querySelectorAll('input, button').forEach(input => { input.disabled = busy || !admin || !!pending; });
@@ -22,6 +22,16 @@ export function initializeStockImport({ auth, api, getProducts, escapeHtml, show
   }
   function invalidate() { preview = null; $('importPreview').replaceChildren(); setControls(); }
   function input(row, field) { return row.querySelector(`[data-field="${field}"]`); }
+  function updateProductOption(row) {
+    const sku = input(row, 'sku').value.trim().toUpperCase();
+    const product = getProducts().get(sku);
+    const changed = !!product && (
+      input(row, 'name').value.trim() !== product.productName
+      || Number(input(row, 'price').value) !== Number(product.price)
+    );
+    input(row, 'updateProduct').closest('label').classList.toggle('hidden', !changed);
+    if (!changed) input(row, 'updateProduct').checked = false;
+  }
   function addRow() {
     if ($('importRows').children.length >= 20) return showError('Tối đa 20 dòng mỗi đợt nhập.');
     const row = document.createElement('div');
@@ -34,7 +44,7 @@ export function initializeStockImport({ auth, api, getProducts, escapeHtml, show
         <label>Giá bán (VND)<input data-field="price" type="number" min="1" max="1000000000" step="1" placeholder="35000"></label>
         <label>Tiền tố ID (tùy chọn)<input data-field="prefix" maxlength="40" placeholder="Mặc định theo SKU" autocomplete="off"></label>
       </div>
-      <label class="import-check"><input data-field="updateProduct" type="checkbox"> Cập nhật tên / giá sản phẩm hiện có cho các lần bán sau</label>
+      <label class="import-check hidden"><input data-field="updateProduct" type="checkbox"> Cập nhật tên / giá sản phẩm hiện có cho các lần bán sau</label>
       <button type="button" class="secondary import-remove">Xóa dòng</button>`;
     input(row, 'sku').addEventListener('change', () => {
       const sku = input(row, 'sku').value.trim().toUpperCase();
@@ -45,9 +55,10 @@ export function initializeStockImport({ auth, api, getProducts, escapeHtml, show
         input(row, 'price').value = product.price;
       }
       input(row, 'updateProduct').checked = false;
+      updateProductOption(row);
       invalidate();
     });
-    row.addEventListener('input', invalidate);
+    row.addEventListener('input', () => { updateProductOption(row); invalidate(); });
     row.querySelector('.import-remove').addEventListener('click', () => { row.remove(); invalidate(); });
     $('importRows').append(row);
     invalidate();
@@ -108,6 +119,7 @@ export function initializeStockImport({ auth, api, getProducts, escapeHtml, show
   }
   async function executePending(owner) {
     activeSession(owner);
+    setControls();
     $('importProgress').textContent = '⏳ Đang kiểm tra và giữ dải ID...';
     let batch = await service.reserve(pending.batchId, pending.rows, owner);
     renderRanges(batch.ranges, 'Dải ID thực tế của đợt nhập');
@@ -127,6 +139,7 @@ export function initializeStockImport({ auth, api, getProducts, escapeHtml, show
   }
   $('addImportRowBtn').addEventListener('click', addRow);
   $('previewImportBtn').addEventListener('click', () => run(async owner => {
+    invalidate();
     const rows = rowsFromForm();
     $('importProgress').textContent = '⏳ Đang đọc sản phẩm và counter...';
     const ranges = await service.preview(rows);
@@ -160,17 +173,17 @@ export function initializeStockImport({ auth, api, getProducts, escapeHtml, show
     $('stockImportPanel').open = !$('stockImportPanel').open;
     if ($('stockImportPanel').open) $('stockImportPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
-  async function setUser(nextUser, force = false) {
+  async function setUser(nextUser) {
     user = nextUser; admin = false; preview = null; pending = null;
     $('importPreview').replaceChildren(); $('importResults').replaceChildren();
     $('importProgress').textContent = ''; $('importAccessNote').textContent = 'Đang kiểm tra quyền nhập hàng...';
     setControls();
     if (!nextUser) return;
     try {
-      const token = await nextUser.getIdTokenResult(force);
+      const token = await nextUser.getIdTokenResult(true);
       if (auth.currentUser?.uid !== nextUser.uid || user !== nextUser) return;
       admin = token.claims.admin === true || token.claims.inventoryAdmin === true;
-      $('importAccessNote').textContent = admin ? 'Đã có quyền nhập hàng.' : 'Chỉ admin được nhập hàng. Cần cấu hình quyền một lần theo IMPORT_SETUP.md, sau đó bấm kiểm tra lại quyền.';
+      $('importAccessNote').textContent = admin ? 'Đã có quyền nhập hàng.' : 'Chỉ admin được nhập hàng. Cần cấu hình quyền một lần theo IMPORT_SETUP.md, sau đó tải lại trang.';
       if (admin) {
         const saved = localStorage.getItem(key(nextUser.uid));
         if (saved) {
@@ -183,7 +196,6 @@ export function initializeStockImport({ auth, api, getProducts, escapeHtml, show
     } catch (error) { $('importAccessNote').textContent = error.message; }
     setControls();
   }
-  $('refreshImportAccess').addEventListener('click', () => { if (!busy) void setUser(auth.currentUser, true); });
   return {
     setUser,
     isBusy: () => busy,
@@ -191,6 +203,8 @@ export function initializeStockImport({ auth, api, getProducts, escapeHtml, show
       $('importSkuOptions').replaceChildren(...[...getProducts().keys()].sort().map(sku => {
         const option = document.createElement('option'); option.value = sku; return option;
       }));
+      $('importRows').querySelectorAll('.import-row').forEach(updateProductOption);
+      if (preview) invalidate();
     }
   };
 }

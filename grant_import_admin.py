@@ -22,7 +22,7 @@ def main():
         if args.commit:
             claims["inventoryAdmin"] = True
             auth.set_custom_user_claims(user.uid, claims)
-            print("Granted. Click 'Kiểm tra lại quyền nhập hàng' in the app.")
+            print("Granted. Reload the app to refresh import access.")
         else:
             print("DRY RUN: nothing changed. Add --commit to grant access.")
         return 0

@@ -34,7 +34,7 @@ serviceAccountKey.json lên hosting hoặc vào JavaScript.
    restock hiện tại. Không thay toàn bộ rules bằng đoạn ví dụ này. Các rule
    hiện có cho phép seller sửa products/counters/import_batches cũng cần được
    thu hẹp, vì các allow rule được kết hợp theo OR.
-4. Trên web bấm **Kiểm tra lại quyền nhập hàng** để lấy token mới.
+4. Tải lại trang web để tự động lấy token và quyền mới.
 
 Quyền dùng custom claim `inventoryAdmin: true` (cũng hỗ trợ `admin: true`).
 Ẩn/khóa nút chỉ là UI; Security Rules mới là nơi thực thi quyền thực sự.
