@@ -2,4 +2,5 @@ serviceAccountKey.json
 .runtime-deps/
 correction_backups/
 __pycache__/
+tmp/
 *.csv

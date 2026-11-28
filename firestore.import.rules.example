@@ -1,0 +1,33 @@
+// MERGE these rules inside your existing match /databases/{database}/documents.
+// This is an additive example, not a replacement for the POS checkout/restock rules.
+// Firestore allow rules are ORed: remove any existing overly broad seller writes
+// to products, counters or import_batches, or those rules can bypass this check.
+
+function isInventoryAdmin() {
+  return request.auth != null &&
+    (request.auth.token.get('inventoryAdmin', false) == true ||
+     request.auth.token.get('admin', false) == true);
+}
+
+match /products/{sku} {
+  allow get: if isInventoryAdmin();
+  allow create, update: if isInventoryAdmin();
+}
+match /counters/{prefix} {
+  allow get, create, update: if isInventoryAdmin();
+}
+match /import_batches/{batchId} {
+  allow get, list: if isInventoryAdmin() && resource.data.createdBy == request.auth.uid;
+  allow create: if isInventoryAdmin() && request.resource.data.createdBy == request.auth.uid;
+  allow update: if isInventoryAdmin() && resource.data.createdBy == request.auth.uid &&
+    request.resource.data.createdBy == resource.data.createdBy;
+}
+match /items/{itemId} {
+  // Reads include checking a nonexistent document before creating it.
+  allow get: if isInventoryAdmin();
+  allow create: if isInventoryAdmin() &&
+    request.resource.data.itemId == itemId &&
+    request.resource.data.status == 'IN_STOCK' &&
+    request.resource.data.orderId == null;
+  // Keep the existing seller checkout/restock update rules here.
+}

@@ -174,6 +174,18 @@
       line-height: 1.45;
       margin-top: 10px;
     }
+    .import-row, .import-result { border: 1px solid #ddd; border-radius: 12px; padding: 12px; margin-top: 12px; }
+    .import-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .import-grid label { font-size: 13px; font-weight: 600; min-width: 0; }
+    .import-wide { grid-column: 1 / -1; }
+    .import-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin-top: 12px; }
+    .import-check input { width: 18px; height: 18px; margin: 0; flex-shrink: 0; }
+    .import-remove { padding: 9px; font-size: 13px; }
+    .import-range { padding: 10px 0; border-bottom: 1px solid #eee; font-size: 13px; overflow-wrap: anywhere; }
+    .import-result { overflow-wrap: anywhere; }
+    .import-controls { border: 0; padding: 0; margin: 0; min-width: 0; }
+    #stockImportPanel summary { cursor: pointer; font-size: 20px; font-weight: 700; }
+    #importProgress, #importPending { white-space: pre-wrap; overflow-wrap: anywhere; }
   </style>
 </head>
 
@@ -205,6 +217,30 @@
       <span id="sellerEmail"></span>
       <button id="logoutBtn" class="secondary">Đăng xuất</button>
     </div>
+
+    <button id="openImportBtn" class="restock-scan" style="margin:0 0 14px">📦 NHẬP HÀNG / IN QR</button>
+    <details id="stockImportPanel" class="card">
+      <summary>📦 Nhập hàng</summary>
+      <p class="login-note">Nhập sản phẩm và số lượng → xem trước ID → xác nhận nhập → tải PDF tem QR. Không cần Excel.</p>
+      <p id="importAccessNote" class="login-note"></p>
+      <button id="refreshImportAccess" class="secondary" type="button">Kiểm tra lại quyền nhập hàng</button>
+      <datalist id="importSkuOptions"></datalist>
+      <fieldset id="importControls" class="import-controls" disabled>
+        <div id="importRows"></div>
+        <button id="addImportRowBtn" class="secondary" type="button">＋ Thêm dòng sản phẩm</button>
+        <button id="previewImportBtn" class="secondary" type="button">Xem trước ID và số tem</button>
+        <div id="importPreview" class="login-note" aria-live="polite"></div>
+        <button id="commitImportBtn" class="primary" type="button" disabled>XÁC NHẬN NHẬP HÀNG</button>
+        <p id="importPending" class="login-note"></p>
+        <button id="resumeImportBtn" class="restock hidden" type="button">Tiếp tục đợt nhập đang chờ</button>
+      </fieldset>
+      <p id="importProgress" class="login-note" role="status" aria-live="polite"></p>
+      <p class="login-note">Tem A4 dọc · 5 × 10 tem/trang · QR chỉ chứa ITEM_ID. In ở kích thước thực 100%, không chọn “Fit to page”.</p>
+      <fieldset id="importHistoryControls" class="import-controls" disabled>
+        <button id="refreshImportHistory" class="secondary" type="button">Lịch sử nhập / tải lại PDF (tối đa 100 đợt)</button>
+        <div id="importResults"></div>
+      </fieldset>
+    </details>
 
     <div class="card">
       <div id="inventoryStatus" class="message loading">
@@ -267,6 +303,7 @@
 </main>
 
 <script type="module">
+  import { initializeStockImport } from "./stock-import-ui.mjs";
   import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
   import {
     getAuth,
@@ -279,6 +316,10 @@
   import {
     getFirestore,
     collection,
+    getDocs,
+    query,
+    where,
+    limit,
     onSnapshot,
     getDoc,
     doc,
@@ -340,6 +381,12 @@
   function normalizeSku(value) {
     return String(value || "").trim().toUpperCase();
   }
+
+  const stockImport = initializeStockImport({
+    auth, api: { db, doc, getDoc, getDocs, query, collection, where, limit, runTransaction, serverTimestamp },
+    getProducts: () => products, escapeHtml, showError, showSuccess, stopScanner,
+    isPosBusy: () => lookupBusy || checkoutRunning || restockRunning
+  });
 
   // Combo prices are fixed. DC1/DC2 and PIN1/PIN2 are interchangeable.
   // STICK is reserved for the future sticker SKU (5,000 VND).
@@ -470,6 +517,7 @@
   }
 
   async function logout() {
+    if (stockImport.isBusy()) { showError("Đợi nhập hàng / tạo PDF hoàn tất trước khi đăng xuất."); return; }
     try {
       await stopScanner();
       await signOut(auth);
@@ -480,6 +528,7 @@
   }
 
   onAuthStateChanged(auth, (user) => {
+    void stockImport.setUser(user);
     $("authLoading").classList.add("hidden");
 
     if (user) {
@@ -522,6 +571,7 @@
           });
         });
         inventoryLoaded = true;
+        stockImport.updateProducts();
         setPosReady(true);
         if (!readyBannerShown) {
           readyBannerShown = true;
@@ -564,6 +614,7 @@
   }
 
   async function startScanner(mode = "sale") {
+    if (stockImport.isBusy()) { showError("Đợi nhập hàng / tạo PDF hoàn tất."); return; }
     clearMessage();
 
     if (!inventoryLoaded || scannerRunning || scannerStarting) return;
@@ -779,6 +830,7 @@
   }
 
   async function checkout(paymentMethod) {
+    if (stockImport.isBusy()) { showError("Đợi nhập hàng / tạo PDF hoàn tất."); return; }
     if (!cart.length || checkoutRunning || !auth.currentUser) return;
 
     const cartSnapshot = cart.map((item) => ({ ...item }));
@@ -914,6 +966,7 @@
   }
 
   async function restockItem() {
+    if (stockImport.isBusy()) { showError("Đợi nhập hàng / tạo PDF hoàn tất."); return; }
     if (restockRunning || checkoutRunning || !auth.currentUser) return;
 
     const itemId = $("restockItemId").value.trim().toUpperCase();
